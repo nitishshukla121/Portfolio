@@ -1,0 +1,168 @@
+name: CI/CD — Portfolio
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}
+  JAVA_VERSION: '17'
+  MAVEN_VERSION: '3.9'
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  # ---------- TEST ----------
+  test:
+    name: Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+
+      - name: Build & Test
+        run: ./mvnw verify --no-transfer-progress
+
+      - name: Upload Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: target/surefire-reports/
+
+  # ---------- DOCKER ----------
+  docker:
+    name: Build & Push Docker (Multi-arch)
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build & Push (ARM64 + AMD64)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          platforms: linux/arm64,linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ---------- DEPLOY ----------
+  deploy:
+    name: Deploy to Oracle Cloud
+    needs: docker
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.ORACLE_HOST }}
+          username: ${{ secrets.ORACLE_USER }}
+          key: ${{ secrets.ORACLE_SSH_KEY }}
+          port: 22
+          script_stop: true
+          script: |
+            set -euo pipefail
+
+            # Login to GHCR
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            # Pull latest multi-arch image (Docker auto-selects ARM64 on Ampere)
+            docker pull ${{ env.IMAGE_NAME }}:latest
+
+            # Stop & remove old container
+            docker stop portfolio-app 2>/dev/null || true
+            docker rm portfolio-app 2>/dev/null || true
+
+            # Run new container
+            docker run -d \
+              --name portfolio-app \
+              --restart unless-stopped \
+              -p 8080:8080 \
+              --memory=900m \
+              --cpus=1.5 \
+              ${{ env.IMAGE_NAME }}:latest
+
+            # Health check
+            echo "Waiting for app to start..."
+            for i in {1..30}; do
+              if curl -sf http://localhost:8080/actuator/health >/dev/null; then
+                echo "✅ Deployment healthy"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "❌ Health check failed"
+            docker logs portfolio-app --tail 50
+            exit 1
+
+      - name: Cleanup Old Images
+        uses: appleboy/ssh-action@v1.0.3
+        if: always()
+        with:
+          host: ${{ secrets.ORACLE_HOST }}
+          username: ${{ secrets.ORACLE_USER }}
+          key: ${{ secrets.ORACLE_SSH_KEY }}
+          script: |
+            docker image prune -af --filter "until=24h" 2>/dev/null || true
+
+  # ---------- NOTIFY ----------
+  notify:
+    name: Notify on Failure
+    needs: [test, docker, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Failure Notification
+        run: |
+          echo "::warning::Workflow failed: ${{ github.workflow }} #${{ github.run_number }}"
+          # Add Slack/Discord/Email webhook here if needed

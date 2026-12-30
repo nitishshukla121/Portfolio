@@ -1,0 +1,21 @@
+# CODEOWNERS - Define review requirements
+
+# Global owners
+* @nitishshukla121
+
+# Backend / Java
+/src/main/java/ @nitishshukla121
+/pom.xml @nitishshukla121
+
+# Frontend / Template
+/src/main/resources/templates/ @nitishshukla121
+/src/main/resources/static/assets/css/ @nitishshukla121
+/src/main/resources/static/assets/js/ @nitishshukla121
+
+# Infrastructure
+/Dockerfile @nitishshukla121
+/.github/workflows/ @nitishshukla121
+/.github/dependabot.yml @nitishshukla121
+
+# Documentation
+/README.md @nitishshukla121
