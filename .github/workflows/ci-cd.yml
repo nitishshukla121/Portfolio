@@ -28,11 +28,14 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup JDK
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
+
+      - name: Make mvnw executable
+        run: chmod +x ./mvnw
 
       - name: Build & Test
         run: ./mvnw verify --no-transfer-progress
@@ -43,6 +46,13 @@ jobs:
         with:
           name: test-reports
           path: target/surefire-reports/
+
+      - name: Upload JAR Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-jar
+          path: target/*.jar
+          retention-days: 1
 
   # ---------- DOCKER ----------
   docker:
@@ -79,6 +89,12 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=
             type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Download JAR Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: portfolio-jar
+          path: target/
 
       - name: Build & Push (ARM64 + AMD64)
         uses: docker/build-push-action@v5
