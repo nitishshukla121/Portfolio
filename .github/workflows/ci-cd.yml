@@ -96,7 +96,7 @@ jobs:
     name: Deploy to Oracle Cloud
     needs: docker
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' && secrets.ORACLE_HOST != '' && secrets.ORACLE_USER != '' && secrets.ORACLE_SSH_KEY != ''
+    if: github.ref == 'refs/heads/main'
     environment: production
     steps:
       - name: Checkout
