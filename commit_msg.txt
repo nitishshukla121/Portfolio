@@ -1,0 +1,28 @@
+🎨 Complete portfolio redesign + repo structure
+
+DESIGN:
+- Framer-inspired dark theme with CSS custom properties
+- Custom magnetic cursor + magnetic buttons (data-magnetic)
+- Canvas particle network (hero) + animated waves (contact)
+- Staggered scroll reveals (IntersectionObserver)
+- Split-text animations for headings
+- Project filtering tabs + keyboard-accessible modal
+- Skill proficiency bars + stat counters
+- Fluid typography, reduced-motion support
+
+PERFORMANCE:
+- Gzip/Brotli compression + 1-year asset caching
+- ARM64 Docker (eclipse-temurin:17-jre-jammy)
+- ZGC + Generational ZGC for 1GB Oracle instance
+- Container-aware JVM (-XX:MaxRAMPercentage=75)
+- Non-root user, security hardening
+
+REPO STRUCTURE:
+- .gitignore (target/, IDE files, OS files)
+- README.md with badges, setup, deployment guide
+- CI/CD: test → multi-arch Docker (ARM64+AMD64) → GHCR → Oracle SSH deploy
+- Dependabot: weekly Maven, Actions, Docker updates
+- CODEOWNERS, issue templates (bug/feature)
+- Health check endpoint (/actuator/health)
+
+BREAKING: Removed target/, .classpath, .project, .settings/ from git history
